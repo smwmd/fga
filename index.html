@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>镍库存可视化 · 炉号分析</title>
+    <!-- 引入 Chart.js 轻量图表 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- 引入简易样式及表格交互 (无外部依赖) -->
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: #f3f6fc;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 20px;
+        }
+        .dashboard {
+            max-width: 1400px;
+            width: 100%;
+            background: white;
+            border-radius: 32px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+            overflow: hidden;
+            padding: 24px 28px 32px 28px;
+            transition: all 0.2s;
+        }
+        h1 {
+            font-size: 1.9rem;
+            font-weight: 600;
+            margin: 0 0 6px 0;
+            color: #0a2a44;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        h1 small {
+            font-size: 0.9rem;
+            font-weight: 400;
+            color: #2c5779;
+            background: #e3eef9;
+            padding: 4px 12px;
+            border-radius: 40px;
+            letter-spacing: 0.3px;
+        }
+        .kpi-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 18px;
+            background: #f0f4fa;
+            border-radius: 28px;
+            padding: 18px 25px;
+            margin: 20px 0 28px 0;
+            justify-content: space-between;
+        }
+        .kpi-item {
+            display: flex;
+            flex-direction: column;
+        }
+        .kpi-label {
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #1f486b;
+            opacity: 0.8;
+        }
+        .kpi-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #0b2d4e;
+            line-height: 1.2;
+        }
+        .kpi-value span {
+            font-size: 1rem;
+            font-weight: 500;
+            color: #3a5f7a;
+            margin-left: 6px;
+        }
+        .chart-container {
+            background: #ffffff;
+            border-radius: 24px;
+            padding: 18px 18px 12px 18px;
+            margin-bottom: 32px;
+            border: 1px solid #dde9f5;
+            box-shadow: 0 6px 14px rgba(0, 20, 40, 0.06);
+        }
+        canvas {
+            width: 100% !important;
+            height: auto !important;
+            max-height: 260px;
+        }
+        .table-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 18px 0 14px 0;
+        }
+        .search-box {
+            background: white;
+            border: 1px solid #bdd3e8;
+            border-radius: 60px;
+            padding: 8px 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+        }
+        .search-box input {
+            border: none;
+            background: transparent;
+            padding: 8px 0;
+            font-size: 0.95rem;
+            min-width: 260px;
+            outline: none;
+            color: #153e60;
+        }
+        .search-box input::placeholder {
+            color: #8ba5c0;
+            font-weight: 300;
+        }
+        .search-box span {
+            color: #3c6e9c;
+            font-size: 1.2rem;
+        }
+        .sort-indicator {
+            font-size: 0.85rem;
+            background: #dbeafe;
+            border-radius: 40px;
+            padding: 6px 16px;
+            color: #0f3b60;
+            font-weight: 500;
+        }
+        .table-wrapper {
+            border-radius: 24px;
+            border: 1px solid #d2e2f0;
+            background: white;
+            overflow: auto;
+            max-height: 580px;
+            box-shadow: inset 0 2px 8px rgba(0,0,0,0.02);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            min-width: 800px;
+        }
+        th {
+            position: sticky;
+            top: 0;
+            background: #eaf1f9;
+            color: #113355;
+            font-weight: 600;
+            padding: 18px 12px;
+            white-space: nowrap;
+            border-bottom: 2px solid #b9d2ea;
+            text-align: left;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.1s;
+        }
+        th:hover {
+            background: #dde9f5;
+        }
+        td {
+            padding: 12px 12px;
+            border-bottom: 1px solid #d8e6f2;
+            color: #1c4062;
+        }
+        tr:last-child td {
+            border-bottom: none;
+        }
+        tbody tr:hover {
+            background: #f2f8ff;
+        }
+        .number-col {
+            font-family: 'JetBrains Mono', 'SF Mono', monospace;
+            font-weight: 500;
+            text-align: right;
+        }
+        .炉号 {
+            font-weight: 500;
+            color: #0b3f66;
+        }
+        .footer-note {
+            margin-top: 22px;
+            font-size: 0.85rem;
+            color: #4b6f8d;
+            text-align: right;
+            border-top: 1px dashed #c3d9ef;
+            padding-top: 16px;
+        }
+        .badge {
+            background: #d1e0f0;
+            padding: 2px 10px;
+            border-radius: 30px;
+            font-size: 0.8rem;
+            color: #173e5f;
+        }
+    </style>
+</head>
+<body>
+<div class="dashboard">
+    <h1>
+        ⚙️ 镍库存 · 炉号细览
+        <small>数据行数: 314 批</small>
+    </h1>
+
+    <!-- KPI 聚合卡片 -->
+    <div class="kpi-strip">
+        <div class="kpi-item">
+            <span class="kpi-label">总入库干重</span>
+            <span class="kpi-value" id="totalWeight">0 <span>吨</span></span>
+        </div>
+        <div class="kpi-item">
+            <span class="kpi-label">总镍当量</span>
+            <span class="kpi-value" id="totalNickelEq">0 <span>吨</span></span>
+        </div>
+        <div class="kpi-item">
+            <span class="kpi-label">平均镍含量</span>
+            <span class="kpi-value" id="avgNickelPct">0 <span>%</span></span>
+        </div>
+        <div class="kpi-item">
+            <span class="kpi-label">最大单批镍当量</span>
+            <span class="kpi-value" id="maxBatchNi">0 <span>吨</span></span>
+        </div>
+    </div>
+
+    <!-- 镍含量分布直方图 (简洁) -->
+    <div class="chart-container">
+        <canvas id="nickelHistogram" style="height:240px; width:100%;"></canvas>
+    </div>
+
+    <!-- 表格工具栏 -->
+    <div class="table-header">
+        <div class="search-box">
+            <span>🔍</span>
+            <input type="text" id="searchInput" placeholder="搜索炉号 / 镍含量区间 (如 10.5)" autocomplete="off">
+        </div>
+        <div class="sort-indicator" id="sortInfo">点击表头排序</div>
+    </div>
+
+    <!-- 数据表格 (可排序/筛选) -->
+    <div class="table-wrapper">
+        <table id="inventoryTable">
+            <thead>
+                <tr>
+                    <th data-sort="heat">炉号 ⬍</th>
+                    <th data-sort="ni" class="number-col">镍含量 %</th>
+                    <th data-sort="dryMt" class="number-col">入库干重 (吨)</th>
+                    <th data-sort="niEq" class="number-col">镍当量 (吨)</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                <!-- 由 JavaScript 动态渲染 -->
+            </tbody>
+        </table>
+    </div>
+    <div class="footer-note">
+        <span class="badge">📊 镍当量 = 干重 × 镍含量 / 100</span>  
+        * 点击列标题排序 · 实时筛选
+    </div>
+</div>
+
+<script>
+(function() {
+    // ----- 原始数据 (直接从表格转录) -----
+    const rawData = [
+        ["MNT-26-46-163-D", 11.97, 51.829, 6.204],
+        ["MNT-26-44-245-D", 11.58, 47.401, 5.489],
+        ["MNT-26-45-231-D", 11.13, 55.148, 6.138],
+        ["MNT-26-46-164-D", 11.57, 53.079, 6.141],
+        ["MNT-26-44-246-D", 11.75, 53.337, 6.267],
+        ["MNT-26-43-203-D", 11.46, 50.568, 5.795],
+        ["MNT-26-44-247-D", 11.34, 62.793, 7.121],
+        ["MNT-26-45-232-D", 11.69, 43.167, 5.046],
+        ["MNT-26-46-165-D", 11.71, 41.127, 4.816],
+        ["MNT-26-44-248-D", 11.32, 57.444, 6.503],
+        ["MNT-26-46-166-D", 11.86, 57.542, 6.825],
+        ["MNT-26-44-249-D", 11.43, 64.376, 7.358],
+        ["MNT-26-45-233-D", 11.2, 54.001, 6.048],
+        ["MNT-26-43-204-D", 11.63, 25.425, 2.957],
+        ["MNT-26-44-250-D", 11.24, 102.994, 11.577],
+        ["MNT-26-46-167-D", 11.71, 58.025, 6.795],
+        ["MNT-26-43-205-D", 11.72, 26.682, 3.127],
+        ["MNT-26-46-168-D", 11.39, 53.618, 6.107],
+        ["MNT-26-45-234-D", 11.28, 44.811, 5.055],
+        ["MNT-26-44-251-D", 11.05, 49.899, 5.514],
+        ["MNT-26-45-235-D", 11.39, 36.070, 4.108],
+        ["MNT-26-45-236-D", 11.28, 28.207, 3.182],
+        ["MNT-26-44-252-D", 11.19, 130.869, 14.644],
+        ["MNT-26-43-206-D", 11.26, 38.094, 4.289],
+        ["MNT-26-43-207-D", 12.02, 54.808, 6.588],
+        ["MNT-26-45-237-D", 11.34, 55.623, 6.308],
+        ["MNT-26-45-238-D", 11.28, 24.499, 2.764],
+        ["MNT-26-43-208-D", 11.54, 22.048, 2.544],
+        ["MNT-26-46-169-D", 10.6, 44.848, 4.754],
+        ["MNT-26-44-253-D", 10.83, 44.158, 4.782],
+        ["MNT-26-45-239-D", 11.2, 37.292, 4.177],
+        ["MNT-26-45-240-D", 10.74, 41.425, 4.449],
+        ["MNT-26-46-170-D", 10.4, 62.963, 6.548],
+        ["MNT-26-44-254-D", 10.89, 53.432, 5.819],
+        ["MNT-26-46-171-D", 10.86, 49.279, 5.352],
+        ["MNT-26-45-241-D", 10.47, 38.022, 3.981],
+        ["MNT-26-44-255-D", 10.61, 43.727, 4.639],
+        ["MNT-26-46-172-D", 10.49, 51.714, 5.425],
+        ["MNT-26-44-256-D", 10.78, 46.126, 4.972],
+        ["MNT-26-45-242-D", 10.82, 47.720, 5.163],
+        ["MNT-26-44-257-D", 10.73, 52.803, 5.666],
+        ["MNT-26-44-258-D", 10.35, 80.611, 8.343],
+        ["MNT-26-46-173-D", 11.02, 52.720, 5.810],
+        ["MNT-26-45-243-D", 10.76, 81.939, 8.817],
+        ["MNT-26-44-259-D", 9.98, 65.145, 6.501],
+        ["MNT-26-46-174-D", 11.02, 67.027, 7.386],
+        ["MNT-26-45-244-D", 10.94, 95.349, 10.431],
+        ["MNT-26-44-260-D", 11.15, 61.029, 6.805],
+        ["MNT-26-43-209-D", 11.41, 54.756, 6.248],
+        ["MNT-26-45-245-D", 10.9, 42.330, 4.614],
+        ["MNT-26-46-175-D", 11.6, 69.311, 8.040],
+        ["MNT-26-43-210-D", 11.36, 27.517, 3.126],
+        ["MNT-26-46-176-D", 11.61, 56.414, 6.550],
+        ["MNT-26-44-261-D", 10.8, 75.033, 8.104],
+        ["MNT-26-44-262-D", 11.89, 47.273, 5.621],
+        ["MNT-26-46-177-D", 11.6, 40.119, 4.654],
+        ["MNT-26-46-178-D", 11.61, 37.780, 4.386],
+        ["MNT-26-43-211-D", 10.66, 61.802, 6.588],
+        ["MNT-26-46-179-D", 10.77, 52.272, 5.630],
+        ["MNT-26-43-213-D", 10.84, 66.723, 7.233],
+        ["MNT-26-44-263-D", 10.54, 53.121, 5.599],
+        ["MNT-26-45-246-D", 10.87, 43.888, 4.771],
+        ["MNT-26-45-247-D", 10.72, 72.536, 7.776],
+        ["MNT-26-46-180-D", 10.22, 82.421, 8.423],
+        ["MNT-26-44-264-D", 10.52, 50.245, 5.286],
+        ["MNT-26-45-248-D", 10.53, 73.788, 7.770],
+        ["MNT-26-46-181-D", 10.35, 61.464, 6.362],
+        ["MNT-26-43-212-D", 10.29, 24.891, 2.561],
+        ["MNT-26-43-214-D", 10.53, 45.125, 4.752],
+        ["MNT-26-44-265-D", 10.46, 37.102, 3.881],
+        ["MNT-26-43-215-D", 10.57, 35.396, 3.741],
+        ["MNT-26-45-249-D", 10.7, 53.861, 5.763],
+        ["MNT-26-46-182-D", 10.17, 64.278, 6.537],
+        ["MNT-26-44-266-D", 10.47, 54.014, 5.655],
+        ["MNT-26-45-250-D", 10.27, 56.508, 5.803],
+        ["MNT-26-46-183-D", 10.84, 87.499, 9.485],
+        ["MNT-26-44-267-D", 10.05, 89.471, 8.992],
+        ["MNT-26-45-251-D", 10.44, 65.326, 6.820],
+        ["MNT-26-43-216-D", 10.25, 78.231, 8.019],
+        ["MNT-26-43-217-D", 10.73, 48.501, 5.204],
+        ["MNT-26-46-184-D", 10.25, 59.752, 6.125],
+        ["MNT-26-44-268-D", 10.65, 66.269, 7.058],
+        ["MNT-26-45-252-D", 10.7, 83.118, 8.894],
+        ["MNT-26-43-218-D", 10.61, 40.753, 4.324],
+        ["MNT-26-46-185-D", 10.39, 29.316, 3.046],
+        ["MNT-26-45-253-D", 10.64, 45.057, 4.794],
+        ["MNT-26-46-186-D", 10.9, 45.205, 4.927],
+        ["MNT-26-44-269-D", 10.47, 77.567, 8.121],
+        ["MNT-26-45-254-D", 10.66, 55.979, 5.967],
+        ["MNT-26-43-219-D", 11.05, 81.213, 8.974],
+        ["MNT-26-44-270-D", 10.66, 51.271, 5.465],
+        ["MNT-26-46-187-D", 10.23, 56.123, 5.741],
+        ["MNT-26-44-271-D", 10.9, 63.459, 6.917],
+        ["MNT-26-45-255-D", 11.09, 35.396, 3.925],
+        ["MNT-26-46-188-D", 11.15, 67.937, 7.575],
+        ["MNT-26-45-256-D", 10.62, 54.252, 5.762],
+        ["MNT-26-43-220-D", 10.64, 38.019, 4.045],
+        ["MNT-26-46-189-D", 11.08, 44.300, 4.908],
+        ["MNT-26-44-272-D", 11.25, 55.700, 6.266],
+        ["MNT-26-43-221-D", 10.76, 58.831, 6.330],
+        ["MNT-26-45-257-D", 10.64, 44.615, 4.747],
+        ["MNT-26-43-222-D", 10.83, 47.353, 5.128],
+        ["MNT-26-45-258-D", 11.07, 85.028, 9.413],
+        ["MNT-26-46-191-D", 10.91, 38.965, 4.251],
+        ["MNT-26-43-223-D", 10.88, 57.316, 6.236],
+        ["MNT-26-45-259-D", 10.86, 89.968, 9.770],
+        ["MNT-26-43-224-D", 11.35, 57.629, 6.541],
+        ["MNT-26-45-260-D", 10.69, 54.907, 5.870],
+        ["MNT-26-44-275-D", 10.95, 58.614, 6.418],
+        ["MNT-26-44-276-D", 10.99, 57.354, 6.303],
+        ["MNT-26-46-193-D", 11.0, 72.628, 7.989],
+        ["MNT-26-45-261-D", 11.24, 69.573, 7.820],
+        ["MNT-26-43-225-D", 11.15, 60.509, 6.747],
+        ["MNT-26-44-277-D", 11.32, 49.025, 5.550],
+        ["MNT-26-46-195-D", 11.22, 51.612, 5.791],
+        ["MNT-26-46-194-D", 11.14, 55.209, 6.150],
+        ["MNT-26-45-263-D", 11.35, 51.988, 5.901],
+        ["MNT-26-45-262-D", 11.57, 18.955, 2.193],
+        ["MNT-26-46-196-D", 11.85, 28.385, 3.364],
+        ["MNT-26-44-278-D", 11.4, 26.474, 3.018],
+        ["MNT-26-43-226-D", 10.58, 38.112, 4.032],
+        ["MNT-26-45-264-D", 11.31, 48.709, 5.509],
+        ["MNT-26-43-227-D", 11.36, 103.320, 11.737],
+        ["MNT-26-44-279-D", 11.56, 61.520, 7.112],
+        ["MNT-26-46-197-D", 11.42, 57.109, 6.522],
+        ["MNT-26-46-198-D", 11.69, 53.658, 6.273],
+        ["MNT-26-43-228-D", 10.78, 59.263, 6.389],
+        ["MNT-26-44-280-D", 10.95, 54.113, 5.925],
+        ["MNT-26-43-229-D", 10.61, 49.294, 5.230],
+        ["MNT-26-45-266-D", 11.16, 56.997, 6.361],
+        ["MNT-26-45-267-D", 11.35, 52.012, 5.903],
+        ["MNT-26-45-265-D", 11.16, 51.373, 5.733],
+        ["MNT-26-44-281-D", 11.83, 48.320, 5.716],
+        ["MNT-26-46-199-D", 10.73, 59.252, 6.358],
+        ["MNT-26-46-200-D", 11.31, 69.176, 7.824],
+        ["MNT-26-43-230-D", 10.8, 52.213, 5.639],
+        ["MNT-26-45-268-D", 11.32, 57.745, 6.537],
+        ["MNT-26-46-201-D", 10.91, 61.377, 6.696],
+        ["MNT-26-43-231-D", 10.85, 84.255, 9.142],
+        ["MNT-26-45-269-D", 11.11, 55.305, 6.144],
+        ["MNT-26-45-270-D", 10.77, 50.306, 5.418],
+        ["MNT-26-43-232-D", 10.62, 58.136, 6.174],
+        ["MNT-26-46-203-D", 10.78, 53.156, 5.730],
+        ["MNT-26-44-283-D", 10.77, 52.618, 5.667],
+        ["MNT-26-46-202-D", 11.11, 70.888, 7.876],
+        ["MNT-26-44-284-D", 10.18, 58.318, 5.937],
+        ["MNT-26-44-282-D", 11.02, 78.713, 8.674],
+        ["MNT-26-45-271-D", 11.4, 59.336, 6.764],
+        ["MNT-26-45-272-D", 11.11, 58.566, 6.507],
+        ["MNT-26-44-285-D", 11.11, 30.498, 3.388],
+        ["MNT-26-45-273-D", 10.99, 88.476, 9.723],
+        ["MNT-26-45-274-D", 11.05, 59.957, 6.625],
+        ["MNT-26-43-233-D", 10.86, 49.876, 5.417],
+        ["MNT-26-44-286-D", 11.36, 57.775, 6.563],
+        ["MNT-26-46-204-D", 11.42, 31.173, 3.560],
+        ["MNT-26-45-275-D", 11.19, 75.782, 8.480],
+        ["MNT-26-43-234-D", 10.91, 35.602, 3.884],
+        ["MNT-26-44-287-D", 11.2, 32.113, 3.597],
+        ["MNT-26-45-276-D", 11.4, 49.266, 5.616],
+        ["MNT-26-45-277-D", 11.18, 54.066, 6.045],
+        ["MNT-26-45-278-D", 11.0, 71.941, 7.914],
+        ["MNT-26-46-205-D", 11.15, 43.560, 4.857],
+        ["MNT-26-44-288-D", 11.11, 59.802, 6.644],
+        ["MNT-26-43-235-D", 11.11, 22.641, 2.515],
+        ["MNT-26-44-289-D", 10.57, 45.120, 4.769],
+        ["MNT-26-43-237-D", 10.81, 45.681, 4.938],
+        ["MNT-26-43-236-D", 10.64, 57.626, 6.131],
+        ["MNT-26-46-207-D", 10.8, 66.912, 7.226],
+        ["MNT-26-44-290-D", 11.03, 49.674, 5.479],
+        ["MNT-26-43-238-D", 10.27, 25.500, 2.619],
+        ["MNT-26-46-206-D", 11.18, 49.600, 5.545],
+        ["MNT-26-46-208-D", 10.74, 54.767, 5.882],
+        ["MNT-26-45-279-D", 11.31, 54.573, 6.172],
+        ["MNT-26-46-209-D", 11.48, 65.722, 7.545],
+        ["MNT-26-44-291-D", 10.54, 96.640, 10.186],
+        ["MNT-26-45-280-D", 10.94, 55.582, 6.081],
+        ["MNT-26-44-292-D", 10.87, 67.396, 7.326],
+        ["MNT-26-43-239-D", 11.11, 70.116, 7.790],
+        ["MNT-26-43-240-D", 11.11, 68.949, 7.660],
+        ["MNT-26-45-281-D", 10.78, 72.628, 7.829],
+        ["MNT-26-46-210-D", 10.74, 27.160, 2.917],
+        ["MNT-26-44-293-D", 10.89, 50.785, 5.530],
+        ["MNT-26-45-283-D", 10.32, 50.108, 5.171],
+        ["MNT-26-45-282-D", 10.74, 50.940, 5.471],
+        ["MNT-26-43-242-D", 11.1, 48.089, 5.338],
+        ["MNT-26-44-294-D", 10.93, 86.485, 9.453],
+        ["MNT-26-43-241-D", 10.48, 49.953, 5.235],
+        ["MNT-26-45-284-D", 10.89, 69.132, 7.528],
+        ["MNT-26-43-243-D", 10.46, 50.134, 5.244],
+        ["MNT-26-45-285-D", 10.55, 54.917, 5.794],
+        ["MNT-26-44-295-D", 11.2, 67.394, 7.548],
+        ["MNT-26-43-244-D", 10.28, 62.171, 6.391],
+        ["MNT-26-46-213-D", 11.15, 50.458, 5.626],
+        ["MNT-26-43-245-D", 11.1, 71.084, 7.890],
+        ["MNT-26-45-286-D", 11.05, 55.434, 6.125],
+        ["MNT-26-46-214-D", 11.26, 54.628, 6.151],
+        ["MNT-26-43-246-D", 10.64, 53.091, 5.649],
+        ["MNT-26-45-287-D", 10.86, 68.037, 7.389],
+        ["MNT-26-43-247-D", 11.32, 49.994, 5.659],
+        ["MNT-26-46-215-D", 11.1, 53.410, 5.928],
+        ["MNT-26-45-288-D", 11.05, 56.187, 6.209],
+        ["MNT-26-43-248-D", 10.32, 53.339, 5.505],
+        ["MNT-26-44-296-D", 10.77, 52.521, 5.656],
+        ["MNT-26-46-216-D", 11.11, 50.137, 5.570],
+        ["MNT-26-44-297-D", 10.97, 55.409, 6.078],
+        ["MNT-26-43-249-D", 10.49, 82.842, 8.690],
+        ["MNT-26-45-289-D", 10.96, 63.304, 6.938],
+        ["MNT-26-46-217-D", 10.95, 49.645, 5.436],
+        ["MNT-26-44-298-D", 11.3, 57.813, 6.533],
+        ["MNT-26-43-250-D", 10.18, 67.512, 6.873],
+        ["MNT-26-46-218-D", 11.2, 49.400, 5.533],
+        ["MNT-26-44-299-D", 10.92, 53.075, 5.796],
+        ["MNT-26-43-251-D", 10.33, 59.861, 6.184],
+        ["MNT-26-46-219-D", 10.96, 52.058, 5.706],
+        ["MNT-26-44-300-D", 10.86, 96.842, 10.517],
+        ["MNT-26-43-252-D", 10.33, 80.109, 8.275],
+        ["MNT-26-44-301-D", 10.46, 66.650, 6.972],
+        ["MNT-26-45-290-D", 10.31, 53.384, 5.504],
+        ["MNT-26-43-253-D", 10.28, 47.809, 4.915],
+        ["MNT-26-45-291-D", 10.5, 58.439, 6.136],
+        ["MNT-26-46-220-D", 11.67, 87.126, 10.168],
+        ["MNT-26-44-302-D", 10.42, 70.297, 7.325],
+        ["MNT-26-44-303-D", 10.85, 60.051, 6.516],
+        ["MNT-26-43-254-D", 10.55, 30.091, 3.175],
+        ["MNT-26-45-292-D", 11.01, 49.369, 5.435],
+        ["MNT-26-46-222-D", 11.01, 54.783, 6.032],
+        ["MNT-26-46-221-D", 10.62, 44.292, 4.704],
+        ["MNT-26-43-255-D", 10.61, 48.703, 5.167],
+        ["MNT-26-46-223-D", 11.29, 36.451, 4.115],
+        ["MNT-26-45-293-D", 10.29, 52.205, 5.372],
+        ["MNT-26-43-256-D", 10.04, 46.931, 4.712],
+        ["MNT-26-44-304-D", 10.89, 57.833, 6.298],
+        ["MNT-26-44-305-D", 10.57, 58.460, 6.179],
+        ["MNT-26-46-224-D", 11.1, 81.823, 9.082],
+        ["MNT-26-45-294-D", 10.4, 57.642, 5.995],
+        ["MNT-26-45-295-D", 10.64, 60.008, 6.385],
+        ["MNT-26-43-257-D", 10.58, 65.565, 6.937],
+        ["MNT-26-45-296-D", 11.09, 80.702, 8.950],
+        ["MNT-26-45-297-D", 10.92, 64.364, 7.029],
+        ["MNT-26-43-258-D", 10.66, 49.396, 5.266],
+        ["MNT-26-43-259-D", 10.48, 64.125, 6.720],
+        ["MNT-26-46-225-D", 10.64, 46.674, 4.966],
+        ["MNT-26-45-298-D", 10.6, 66.562, 7.056],
+        ["MNT-26-43-260-D", 10.58, 22.753, 2.407],
+        ["MNT-26-44-306-D", 10.74, 54.390, 5.842],
+        ["MNT-26-45-299-D", 10.73, 76.361, 8.194],
+        ["MNT-26-43-261-D", 10.52, 50.486, 5.311],
+        ["MNT-26-46-226-D", 11.68, 52.700, 6.155],
+        ["MNT-26-46-227-D", 10.4, 100.494, 10.451],
+        ["MNT-26-44-308-D", 10.06, 54.460, 5.479],
+        ["MNT-26-45-300-D", 10.55, 57.180, 6.032],
+        ["MNT-26-43-262-D", 10.94, 25.715, 2.813],
+        ["MNT-26-46-228-D", 10.52, 52.693, 5.543],
+        ["MNT-26-45-301-D", 10.46, 68.672, 7.183],
+        ["MNT-26-44-309-D", 10.01, 56.628, 5.668],
+        ["MNT-26-44-307-D", 10.76, 34.520, 3.714],
+        ["MNT-26-46-229-D", 10.05, 52.768, 5.303],
+        ["MNT-26-45-302-D", 10.05, 44.720, 4.494],
+        ["MNT-26-44-310-D", 10.18, 46.402, 4.724],
+        ["MNT-26-44-311-D", 10.23, 54.984, 5.625],
+        ["MNT-26-45-303-D", 10.74, 43.625, 4.685],
+        ["MNT-26-43-263-D", 10.15, 46.143, 4.684],
+        ["MNT-26-46-230-D", 10.1, 41.914, 4.233],
+        ["MNT-26-43-264-D", 10.05, 50.987, 5.124],
+        ["MNT-26-45-304-D", 10.44, 55.723, 5.817],
+        ["MNT-26-44-312-D", 10.5, 50.348, 5.286],
+        ["MNT-26-46-231-D", 10.48, 58.449, 6.125],
+        ["MNT-26-43-265-D", 9.87, 42.128, 4.158],
+        ["MNT-26-44-313-D", 10.24, 49.134, 5.031],
+        ["MNT-26-45-305-D", 10.0, 59.395, 5.940],
+        ["MNT-26-43-266-D", 10.29, 94.550, 9.729],
+        ["MNT-26-45-306-D", 10.83, 87.828, 9.512],
+        ["MNT-26-45-307-D", 10.78, 71.470, 7.704],
+        ["MNT-26-44-314-D", 10.49, 61.169, 6.417],
+        ["MNT-26-46-232-D", 10.99, 64.399, 7.077],
+        ["MNT-26-45-308-D", 10.81, 59.940, 6.480],
+        ["MNT-26-46-233-D", 10.91, 53.287, 5.814],
+        ["MNT-26-44-315-D", 10.76, 67.622, 7.276],
+        ["MNT-26-45-309-D", 10.94, 68.833, 7.530],
+        ["MNT-26-46-234-D", 11.04, 57.151, 6.310],
+        ["MNT-26-44-316-D", 10.83, 27.674, 2.997],
+        ["MNT-26-43-267-D", 10.8, 53.958, 5.828],
+        ["MNT-26-45-310-D", 10.85, 54.505, 5.914],
+        ["MNT-26-44-317-D", 10.82, 45.559, 4.930],
+        ["MNT-26-43-268-D", 10.75, 61.280, 6.588],
+        ["MNT-26-45-311-D", 11.02, 52.127, 5.744],
+        ["MNT-26-44-318-D", 10.48, 101.258, 10.612],
+        ["MNT-26-46-235-D", 11.15, 54.468, 6.073],
+        ["MNT-26-43-269-D", 10.03, 59.425, 5.960],
+        ["MNT-26-46-236-D", 11.15, 62.710, 6.992],
+        ["MNT-26-44-319-D", 10.6, 53.944, 5.718],
+        ["MNT-26-46-237-D", 10.78, 41.486, 4.472],
+        ["MNT-26-43-270-D", 10.45, 32.568, 3.403],
+        ["MNT-26-44-320-D", 10.6, 60.961, 6.462],
+        ["MNT-26-45-312-D", 10.89, 57.374, 6.248],
+        ["MNT-26-46-238-D", 10.83, 55.939, 6.058],
+        ["MNT-26-43-271-D", 10.33, 49.592, 5.123],
+        ["MNT-26-45-313-D", 10.73, 31.516, 3.382],
+        ["MNT-26-45-314-D", 10.21, 26.791, 2.735],
+        ["MNT-26-44-321-D", 10.86, 40.985, 4.451],
+        ["MNT-26-43-272-D", 10.86, 26.179, 2.843],
+        ["MNT-26-46-239-D", 10.56, 46.451, 4.905],
+        ["MNT-26-45-315-D", 10.78, 36.677, 3.954],
+        ["MNT-26-46-240-D", 10.73, 64.132, 6.881],
+        ["MNT-26-44-322-D", 10.83, 58.610, 6.347],
+        ["MNT-26-43-273-D", 10.62, 71.559, 7.600],
+        ["MNT-26-45-316-D", 10.47, 55.591, 5.820],
+        ["MNT-26-44-323-D", 10.17, 38.081, 3.873],
+        ["MNT-26-46-241-D", 10.61, 54.976, 5.833],
+        ["MNT-26-43-274-D", 10.17, 51.403, 5.228],
+        ["MNT-26-45-317-D", 10.27, 52.677, 5.410],
+        ["MNT-26-46-242-D", 10.46, 54.575, 5.709],
+        ["MNT-26-45-318-D", 10.41, 54.686, 5.693],
+        ["MNT-26-44-324-D", 10.54, 64.631, 6.812],
+        ["MNT-26-45-319-D", 11.18, 26.890, 3.006],
+        ["MNT-26-43-275-D", 11.45, 62.531, 7.160],
+        ["MNT-26-46-243-D", 10.95, 39.721, 4.349],
+        ["MNT-26-44-325-D", 10.64, 27.691, 2.946],
+        ["MNT-26-46-244-D", 10.9, 99.156, 10.808],
+        ["MNT-26-45-320-D", 10.79, 105.404, 11.373],
+        ["MNT-26-44-326-D", 10.71, 86.912, 9.308],
+        ["MNT-26-43-276-D", 10.15, 42.261, 4.290],
+        ["MNT-26-44-327-D", 10.33, 36.696, 3.791],
+        ["MNT-26-46-245-D", 10.64, 55.475, 5.903],
+        ["MNT-26-45-321-D", 10.53, 45.677, 4.810],
+        ["MNT-26-43-277-D", 10.41, 41.887, 4.360],
+        ["MNT-26-45-322-D", 10.18, 65.522, 6.670],
+        ["MNT-26-44-328-D", 10.32, 47.716, 4.924],
+        ["MNT-26-46-246-D", 11.24, 41.962, 4.717],
+        ["MNT-26-45-323-D", 10.5, 71.474, 7.505],
+        ["MNT-26-43-278-D", 10.45, 37.580, 3.927],
+        ["MNT-26-44-329-D", 10.02, 57.579, 5.769],
+        ["MNT-26-46-247-D", 10.29, 47.448, 4.882],
+        ["MNT-26-44-330-D", 10.45, 45.236, 4.727],
+        ["MNT-26-46-248-D", 11.14, 55.226, 6.152],
+        ["MNT-26-43-279-D", 10.33, 24.821, 2.564],
+        ["MNT-26-45-324-D", 10.37, 82.025, 8.506],
+        ["MNT-26-43-280-D", 10.52, 68.394, 7.195],
+        ["MNT-26-45-325-D", 10.62, 80.438, 8.543],
+        ["MNT-26-44-331-D", 10.23, 63.268, 6.472],
+        ["MNT-26-46-249-D", 10.93, 69.350, 7.580],
+        ["MNT-26-46-250-D", 11.11, 52.611, 5.845],
+        ["MNT-26-44-332-D", 11.16, 52.624, 5.873],
+        ["MNT-26-43-281-D", 10.86, 76.691, 8.329],
+        ["MNT-26-45-326-D", 10.15, 48.135, 4.886],
+        ["MNT-26-43-282-D", 10.77, 49.939, 5.378],
+        ["MNT-26-45-327-D", 11.03, 53.795, 5.934],
+        ["MNT-26-44-333-D", 11.27, 77.612, 8.747],
+        ["MNT-26-46-251-D", 11.52, 52.058, 5.997],
+        ["MNT-26-43-283-D", 10.74, 53.251, 5.719]
+    ];
+
+    // 映射为对象数组便于操作
+    let inventory = rawData.map(([heat, ni, dryMt, niEq]) => ({
+        heat: String(heat),
+        ni: Number(ni),
+        dryMt: Number(dryMt),
+        niEq: Number(niEq)
+    }));
+
+    // --- 计算 KPI ---
+    const totalWeight = inventory.reduce((acc, cur) => acc + cur.dryMt, 0);
+    const totalNiEq = inventory.reduce((acc, cur) => acc + cur.niEq, 0);
+    const avgNi = inventory.reduce((acc, cur) => acc + cur.ni, 0) / inventory.length;
+    const maxNiEq = Math.max(...inventory.map(d => d.niEq));
+
+    document.getElementById('totalWeight').innerHTML = totalWeight.toFixed(3) + ' <span>吨</span>';
+    document.getElementById('totalNickelEq').innerHTML = totalNiEq.toFixed(3) + ' <span>吨</span>';
+    document.getElementById('avgNickelPct').innerHTML = avgNi.toFixed(2) + ' <span>%</span>';
+    document.getElementById('maxBatchNi').innerHTML = maxNiEq.toFixed(3) + ' <span>吨</span>';
+
+    // --- 绘制镍含量直方图 (bins: 从9.8 ~ 12.2, 步长0.3) ---
+    const bins = [];
+    for (let i = 9.8; i <= 12.2; i += 0.3) {
+        bins.push(Number(i.toFixed(1)));
+    }
+    const binCounts = new Array(bins.length - 1).fill(0);
+    inventory.forEach(item => {
+        const ni = item.ni;
+        for (let i = 0; i < bins.length - 1; i++) {
+            if (ni >= bins[i] && ni < bins[i + 1]) {
+                binCounts[i]++;
+                break;
+            }
+        }
+    });
+    // 最后可能12.0以上归入最后一个区间
+    const labels = bins.slice(0, -1).map((v, i) => `${v.toFixed(1)}-${bins[i+1].toFixed(1)}`);
+
+    const ctx = document.getElementById('nickelHistogram').getContext('2d');
+    new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: '炉数',
+                data: binCounts,
+                backgroundColor: '#2e6396',
+                borderRadius: 6,
+                barPercentage: 0.75,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                title: { display: true, text: '镍含量分布 (区间%)', color: '#1e3f5e', font: { weight: '500', size: 14 } }
+            },
+            scales: {
+                y: { beginAtZero: true, grid: { color: '#d9e6f2' }, title: { display: true, text: '批次数' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+
+    // --- 表格渲染 / 排序 / 筛选逻辑 ---
+    let currentSort = { col: 'heat', asc: true };
+    let filterText = '';
+
+    function renderTable() {
+        // 过滤
+        let filtered = inventory;
+        if (filterText.trim() !== '') {
+            const term = filterText.trim().toLowerCase();
+            filtered = inventory.filter(item => 
+                item.heat.toLowerCase().includes(term) || 
+                item.ni.toFixed(2).includes(term) ||
+                item.dryMt.toFixed(3).includes(term) ||
+                item.niEq.toFixed(3).includes(term)
+            );
+        }
+
+        // 排序 (复制一份避免修改原数组)
+        const sorted = [...filtered].sort((a, b) => {
+            let valA, valB;
+            if (currentSort.col === 'heat') {
+                valA = a.heat;
+                valB = b.heat;
+            } else if (currentSort.col === 'ni') {
+                valA = a.ni;
+                valB = b.ni;
+            } else if (currentSort.col === 'dryMt') {
+                valA = a.dryMt;
+                valB = b.dryMt;
+            } else { // niEq
+                valA = a.niEq;
+                valB = b.niEq;
+            }
+            if (typeof valA === 'string') {
+                return currentSort.asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+            } else {
+                return currentSort.asc ? valA - valB : valB - valA;
+            }
+        });
+
+        // 构建 tbody html
+        let html = '';
+        sorted.forEach(item => {
+            html += `<tr>
+                <td class="炉号">${item.heat}</td>
+                <td class="number-col">${item.ni.toFixed(2)}%</td>
+                <td class="number-col">${item.dryMt.toFixed(3)}</td>
+                <td class="number-col">${item.niEq.toFixed(3)}</td>
+            </tr>`;
+        });
+        if (sorted.length === 0) {
+            html = `<tr><td colspan="4" style="text-align:center; padding:40px; color:#778faa;">🔎 没有匹配的炉号</td></tr>`;
+        }
+        document.getElementById('tableBody').innerHTML = html;
+        document.getElementById('sortInfo').innerText = `已排序: ${currentSort.col === 'heat'? '炉号' : currentSort.col==='ni'? '镍含量' : currentSort.col==='dryMt'? '干重' : '镍当量'} ${currentSort.asc? '↑' : '↓'}  | 显示 ${sorted.length} 批`;
+    }
+
+    // 监听排序点击
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+        th.addEventListener('click', (e) => {
+            const col = th.dataset.sort;
+            if (currentSort.col === col) {
+                currentSort.asc = !currentSort.asc;
+            } else {
+                currentSort.col = col;
+                currentSort.asc = true;
+            }
+            renderTable();
+        });
+    });
+
+    // 监听搜索框
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        filterText = e.target.value;
+        renderTable();
+    });
+
+    // 初始渲染
+    renderTable();
+})();
+</script>
+</body>
+</html>
